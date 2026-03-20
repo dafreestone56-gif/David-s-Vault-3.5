@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>David's Vault</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  /* ── Reset & Base ───────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:          #080a0c;
+    --bg2:         #0d1014;
+    --panel:       #0f1318;
+    --border:      #1c2530;
+    --border2:     #243040;
+    --green:       #1af575;
+    --green-dim:   #0d7a3a;
+    --green-glow:  rgba(26,245,117,0.18);
+    --amber:       #ffbe00;
+    --amber-glow:  rgba(255,190,0,0.18);
+    --cyan:        #00d4ff;
+    --cyan-glow:   rgba(0,212,255,0.18);
+    --red:         #ff3c4e;
+    --red-glow:    rgba(255,60,78,0.18);
+    --muted:       #3a4a58;
+    --text:        #c8d8e4;
+    --font-mono:   'Share Tech Mono', monospace;
+    --font-display:'Orbitron', monospace;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    overflow: hidden;
+  }
+
+  /* ── Scanline + noise texture overlay ──────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 3px
+      );
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 0%, rgba(26,245,117,0.04) 0%, transparent 70%);
+  }
+
+  /* ── Layout ─────────────────────────────────────────────── */
+  #app {
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column;
+    height: 100vh; max-width: 900px;
+    margin: 0 auto;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  /* ── Header ─────────────────────────────────────────────── */
+  #header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+  }
+  #header::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--green-dim), transparent);
+  }
+
+  .header-icon {
+    width: 40px; height: 40px; flex-shrink: 0;
+    background: var(--green-glow);
+    border: 1px solid var(--green-dim);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  .header-titles { flex: 1; }
+  .header-title {
+    font-family: var(--font-display);
+    font-size: 14px; font-weight: 900;
+    letter-spacing: 4px; color: #fff;
+    line-height: 1;
+    margin-bottom: 5px;
+  }
+  .header-sub {
+    font-size: 10px; letter-spacing: 2px;
+    color: var(--muted);
+  }
+
+  /* Status badge */
+  #status-badge {
+    display: flex; align-items: center; gap: 7px;
+    padding: 5px 12px;
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 20px;
+    flex-shrink: 0;
+  }
+  #status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  #status-dot.scanning { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulse 1s ease-in-out infinite; }
+  #status-dot.connected { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  #status-dot.error { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  #status-text {
+    font-size: 10px; letter-spacing: 2px; font-weight: bold;
+    color: var(--muted); transition: color 0.3s;
+  }
+  #status-text.scanning { color: var(--amber); }
+  #status-text.connected { color: var(--green); }
+  #status-text.error { color: var(--red); }
+
+  /* Header actions */
+  .hdr-btn {
+    width: 34px; height: 34px; border-radius: 8px;
+    border: 1px solid var(--border2);
+    background: var(--bg2);
+    color: var(--muted);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .hdr-btn:hover { border-color: var(--amber); color: var(--amber); background: var(--amber-glow); }
+  .hdr-btn.danger:hover { border-color: var(--red); color: var(--red); background: var(--red-glow); }
+  .hdr-btn:disabled { opacity: 0.3; pointer-events: none; }
+
+  /* ── Info bar (characteristic status) ──────────────────── */
+  #info-bar {
+    display: flex; gap: 0;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .chr-chip {
+    flex: 1; padding: 6px 14px;
+    display: flex; align-items: center; gap: 6px;
+    font-size: 9px; letter-spacing: 1.5px; color: var(--muted);
+    border-right: 1px solid var(--border);
+    transition: color 0.3s;
+  }
+  .chr-chip:last-child { border-right: none; }
+  .chr-chip-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--muted); flex-shrink: 0;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .chr-chip.active { color: var(--green-dim); }
+  .chr-chip.active .chr-chip-dot { background: var(--green); box-shadow: 0 0 5px var(--green); }
+
+  /* ── Terminal log ───────────────────────────────────────── */
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 18px;
+    display: flex; flex-direction: column; gap: 2px;
+    scroll-behavior: smooth;
+  }
+  #log::-webkit-scrollbar { width: 4px; }
+  #log::-webkit-scrollbar-track { background: transparent; }
+  #log::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  .msg {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 4px 6px;
+    border-radius: 4px;
+    animation: fadeSlideIn 0.15s ease;
+    line-height: 1.6;
+  }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .msg.sent     { background: rgba(0,212,255,0.04); }
+  .msg.received { background: rgba(26,245,117,0.03); }
+
+  .msg-glyph {
+    font-size: 11px; font-weight: bold;
+    flex-shrink: 0; width: 14px; margin-top: 3px;
+  }
+  .msg.sent     .msg-glyph { color: var(--cyan); }
+  .msg.received .msg-glyph { color: var(--green); }
+  .msg.system   .msg-glyph { color: var(--amber); }
+  .msg.error    .msg-glyph { color: var(--red); }
+
+  .msg-body { flex: 1; min-width: 0; }
+  .msg-text {
+    font-size: 13.5px; word-break: break-all;
+  }
+  .msg.sent     .msg-text { color: var(--cyan); }
+  .msg.received .msg-text { color: var(--green); }
+  .msg.system   .msg-text { color: var(--amber); opacity: 0.85; }
+  .msg.error    .msg-text { color: var(--red); opacity: 0.9; }
+
+  .msg-time {
+    font-size: 9px; color: var(--muted); opacity: 0.5;
+    margin-top: 2px;
+  }
+
+  /* Empty state */
+  #empty-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 16px; text-align: center;
+    padding: 40px;
+  }
+  .empty-icon {
+    font-size: 48px; opacity: 0.15;
+    animation: float 4s ease-in-out infinite;
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  .empty-title {
+    font-family: var(--font-display);
+    font-size: 13px; letter-spacing: 4px;
+    color: var(--muted); font-weight: 700;
+  }
+  .empty-sub { font-size: 11px; color: var(--muted); opacity: 0.6; line-height: 1.8; }
+
+  /* Connect buttons */
+  .connect-btn-group {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    margin-top: 8px;
+  }
+  #connect-btn {
+    padding: 12px 28px;
+    background: var(--green-glow);
+    border: 1px solid var(--green-dim);
+    border-radius: 8px;
+    color: var(--green);
+    font-family: var(--font-display);
+    font-size: 11px; font-weight: 700; letter-spacing: 3px;
+    cursor: pointer;
+    transition: all 0.25s;
+    position: relative; overflow: hidden;
+    width: 100%; max-width: 280px;
+  }
+  #connect-btn::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, transparent 40%, rgba(26,245,117,0.08));
+  }
+  #connect-btn:hover {
+    background: rgba(26,245,117,0.25);
+    box-shadow: 0 0 20px var(--green-glow), inset 0 0 20px rgba(26,245,117,0.05);
+    transform: translateY(-1px);
+  }
+  #connect-btn:active { transform: translateY(0); }
+  #connect-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+  .divider-line {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; max-width: 280px; color: var(--muted);
+    font-size: 9px; letter-spacing: 2px; opacity: 0.5;
+  }
+  .divider-line::before, .divider-line::after {
+    content: ''; flex: 1; height: 1px; background: var(--border2);
+  }
+
+  #browse-btn {
+    padding: 10px 28px;
+    background: transparent;
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    color: var(--muted);
+    font-family: var(--font-display);
+    font-size: 10px; font-weight: 700; letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.25s;
+    width: 100%; max-width: 280px;
+  }
+  #browse-btn:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+    background: var(--cyan-glow);
+    transform: translateY(-1px);
+  }
+  #browse-btn:active { transform: translateY(0); }
+  #browse-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+  /* ── Input bar ───────────────────────────────────────────── */
+  #input-bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    position: relative;
+  }
+  #input-bar::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border2), transparent);
+  }
+
+  #prompt {
+    font-size: 13px; font-weight: bold; flex-shrink: 0;
+    color: var(--green-dim); transition: color 0.3s;
+    user-select: none;
+  }
+  #prompt.online { color: var(--green); text-shadow: 0 0 8px var(--green-glow); }
+  #prompt.offline { color: var(--muted); }
+
+  #cmd-input {
+    flex: 1;
+    background: transparent;
+    border: none; outline: none;
+    font-family: var(--font-mono);
+    font-size: 16px; /* 16px minimum prevents iOS auto-zoom */
+    color: var(--green);
+    caret-color: var(--green);
+  }
+  #cmd-input::placeholder { color: var(--muted); opacity: 0.5; }
+  #cmd-input:disabled { opacity: 0.3; }
+
+  #send-btn {
+    width: 36px; height: 36px; flex-shrink: 0;
+    border-radius: 8px;
+    border: 1px solid var(--green-dim);
+    background: var(--green-glow);
+    color: var(--green);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    transition: all 0.2s;
+  }
+  #send-btn:hover:not(:disabled) {
+    background: rgba(26,245,117,0.25);
+    box-shadow: 0 0 14px var(--green-glow);
+    transform: translateY(-1px);
+  }
+  #send-btn:disabled { opacity: 0.3; pointer-events: none; }
+
+  /* ── Warning banner ─────────────────────────────────────── */
+  #compat-warn {
+    display: none;
+    padding: 12px 20px;
+    background: rgba(255,60,78,0.1);
+    border-bottom: 1px solid rgba(255,60,78,0.3);
+    color: var(--red);
+    font-size: 11px; letter-spacing: 0.5px; line-height: 1.6;
+    flex-shrink: 0;
+  }
+  #compat-warn.show { display: block; }
+
+  /* ── Animations ─────────────────────────────────────────── */
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: 0.5; transform: scale(1.3); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <div class="header-icon">🔐</div>
+    <div class="header-titles">
+      <div class="header-title">DAVID'S VAULT</div>
+      <div class="header-sub">HC-05 BLE TERMINAL &nbsp;/&nbsp; WEB BLUETOOTH</div>
+    </div>
+    <div id="status-badge">
+      <div id="status-dot"></div>
+      <span id="status-text">IDLE</span>
+    </div>
+    <button class="hdr-btn" id="btn-reconnect" title="Reconnect" disabled>↺</button>
+    <button class="hdr-btn danger" id="btn-clear" title="Clear log">🗑</button>
+  </div>
+
+  <!-- Compatibility warning -->
+  <div id="compat-warn">
+    ⚠ Web Bluetooth requires <strong>Google Chrome</strong> (desktop or Android). Safari and Firefox are not supported.
+    On desktop, ensure Bluetooth is enabled and you're on a secure origin (https:// or localhost).
+  </div>
+
+  <!-- Characteristic status chips -->
+  <div id="info-bar">
+    <div class="chr-chip" id="chip-write">
+      <div class="chr-chip-dot"></div>
+      <span>TX &nbsp;49535343-8841…</span>
+    </div>
+    <div class="chr-chip" id="chip-notify">
+      <div class="chr-chip-dot"></div>
+      <span>RX &nbsp;49535343-1E4D…</span>
+    </div>
+  </div>
+
+  <!-- Log area -->
+  <div id="log">
+    <div id="empty-state">
+      <div class="empty-icon">🔒</div>
+      <div class="empty-title">VAULT OFFLINE</div>
+      <div class="empty-sub">
+        Click below to scan for <strong style="color:var(--green-dim)">"David's Vault"</strong><br>
+        and open a terminal session.
+      </div>
+      <div class="connect-btn-group">
+        <button id="connect-btn">CONNECT TO VAULT</button>
+        <div class="divider-line">OR</div>
+        <button id="browse-btn">⊕ &nbsp;BROWSE ALL DEVICES</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input bar -->
+  <div id="input-bar">
+    <span id="prompt" class="offline">vault:~$</span>
+    <input id="cmd-input" type="text" placeholder="enter command…" disabled autocomplete="off" spellcheck="false">
+    <button id="send-btn" disabled>▲</button>
+  </div>
+
+</div>
+
+<script>
+// ── Compatibility check ──────────────────────────────────────
+if (!navigator.bluetooth) {
+  document.getElementById('compat-warn').classList.add('show');
+}
+
+// ── State ────────────────────────────────────────────────────
+const TARGET_NAME       = "David's Vault";
+const WRITE_UUID_PREFIX = "49535343-8841-43f4-a8d4";
+const NOTIFY_UUID_PREFIX= "49535343-1e4d-4bd9-ba61";
+
+let device      = null;
+let server      = null;
+let writeChr    = null;
+let notifyChr   = null;
+let connected   = false;
+
+// ── DOM refs ─────────────────────────────────────────────────
+const logEl       = document.getElementById('log');
+const emptyState  = document.getElementById('empty-state');
+const connectBtn  = document.getElementById('connect-btn');
+const cmdInput    = document.getElementById('cmd-input');
+const sendBtn     = document.getElementById('send-btn');
+const statusDot   = document.getElementById('status-dot');
+const statusText  = document.getElementById('status-text');
+const prompt      = document.getElementById('prompt');
+const btnReconn   = document.getElementById('btn-reconnect');
+const browseBtn   = document.getElementById('browse-btn');
+
+// ── Logging ───────────────────────────────────────────────────
+function log(text, type = 'system') {
+  // Remove empty state on first message
+  if (emptyState.parentNode) emptyState.remove();
+
+  const glyphs = { sent:'▶', received:'◀', system:'◈', error:'✕' };
+  const now = new Date();
+  const ts = now.toTimeString().slice(0,8) + '.' + String(now.getMilliseconds()).padStart(3,'0').slice(0,2);
+
+  const row = document.createElement('div');
+  row.className = `msg ${type}`;
+  row.innerHTML = `
+    <div class="msg-glyph">${glyphs[type] ?? '◈'}</div>
+    <div class="msg-body">
+      <div class="msg-text">${escHtml(text)}</div>
+      <div class="msg-time">${ts}</div>
+    </div>`;
+  logEl.appendChild(row);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Status helpers ────────────────────────────────────────────
+function setStatus(state, label) {
+  statusDot.className   = state;
+  statusText.className  = state;
+  statusText.textContent = label;
+}
+
+function setConnected(val) {
+  connected = val;
+  cmdInput.disabled = !val;
+  sendBtn.disabled  = !val;
+  btnReconn.disabled = val;
+  prompt.className  = val ? 'online' : 'offline';
+  if (val) {
+    chipWrite.classList.add('active');
+    chipNotify.classList.add('active');
+  } else {
+    chipWrite.classList.remove('active');
+    chipNotify.classList.remove('active');
+  }
+}
+
+const chipWrite   = document.getElementById('chip-write');
+const chipNotify  = document.getElementById('chip-notify');
+
+// ── UUID prefix matching ──────────────────────────────────────
+function matchesPrefix(uuid, prefix) {
+  return uuid.toLowerCase().startsWith(prefix.toLowerCase());
+}
+
+// ── Shared GATT setup ─────────────────────────────────────────
+// Uses getPrimaryService() directly instead of getPrimaryServices()
+// for Bluefy + non-Chrome Web BT compatibility.
+const UART_SERVICE = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
+
+async function setupGatt(dev) {
+  dev.addEventListener('gattserverdisconnected', onDisconnected);
+  server = await dev.gatt.connect();
+  log('GATT connected — discovering characteristics…', 'system');
+  writeChr = null; notifyChr = null;
+
+  try {
+    const svc   = await server.getPrimaryService(UART_SERVICE);
+    const chars = await svc.getCharacteristics();
+    log(`Found ${chars.length} characteristic(s).`, 'system');
+
+    for (const chr of chars) {
+      const uuid = chr.uuid.toLowerCase();
+      if (!writeChr && matchesPrefix(uuid, WRITE_UUID_PREFIX)) {
+        writeChr = chr;
+        log(`✦ TX bound: ${chr.uuid}`, 'system');
+      }
+      if (!notifyChr && matchesPrefix(uuid, NOTIFY_UUID_PREFIX)) {
+        notifyChr = chr;
+        await chr.startNotifications();
+        chr.addEventListener('characteristicvaluechanged', onDataReceived);
+        log(`✦ RX bound and listening: ${chr.uuid}`, 'system');
+      }
+    }
+  } catch (e) {
+    log(`Service discovery failed: ${e.message}`, 'error');
+    log('Ensure the device is advertising the ISSC UART service.', 'error');
+  }
+
+  if (!writeChr)  log('⚠ TX characteristic not found — writes will fail.', 'error');
+  if (!notifyChr) log('⚠ RX characteristic not found — no incoming data.', 'error');
+
+  setConnected(true);
+  setStatus('connected', 'CONNECTED');
+  log('─────────────────────────────────────', 'system');
+  log(`CONNECTED TO: ${dev.name || '(unnamed device)'}`, 'system');
+  log('TERMINAL READY.', 'system');
+  log('─────────────────────────────────────', 'system');
+  cmdInput.focus();
+}
+
+// ── Error handler (shared) ────────────────────────────────────
+function handleConnectError(err) {
+  connectBtn.disabled  = false;
+  browseBtn.disabled   = false;
+  setConnected(false);
+  setStatus('', 'IDLE');
+  if (err.name === 'NotFoundError' || err.name === 'NotAllowedError') {
+    log('No device selected — picker cancelled.', 'error');
+  } else if (err.name === 'SecurityError') {
+    log('Bluetooth permission denied.', 'error');
+  } else {
+    log(`Connection failed: ${err.message}`, 'error');
+  }
+}
+
+// ── Connect (filtered to "David's Vault") ────────────────────
+async function connect() {
+  if (!navigator.bluetooth) {
+    log('Web Bluetooth not available. Use Chrome on desktop or Android.', 'error');
+    return;
+  }
+  try {
+    setStatus('scanning', 'SCANNING…');
+    log(`Scanning for "${TARGET_NAME}"…`, 'system');
+    connectBtn.disabled = true;
+    browseBtn.disabled  = true;
+
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: TARGET_NAME }],
+      optionalServices: [
+        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+        '49535343-8841-43f4-a8d4-ecbe34729bb3',
+        '49535343-1e4d-4bd9-ba61-d3ad0b83282f',
+        '0000ffe0-0000-1000-8000-00805f9b34fb',
+        '0000ffe1-0000-1000-8000-00805f9b34fb',
+        '0000fff0-0000-1000-8000-00805f9b34fb',
+        '0000fff1-0000-1000-8000-00805f9b34fb'
+      ]
+    });
+
+    setStatus('scanning', 'CONNECTING…');
+    log(`Found "${device.name}" — connecting…`, 'system');
+    await setupGatt(device);
+
+  } catch (err) { handleConnectError(err); }
+}
+
+// ── Connect Any (browse all nearby BLE devices) ───────────────
+async function connectAny() {
+  if (!navigator.bluetooth) {
+    log('Web Bluetooth not available. Use Chrome on desktop or Android.', 'error');
+    return;
+  }
+  try {
+    setStatus('scanning', 'SCANNING…');
+    log('Opening device picker — showing all nearby BLE devices…', 'system');
+    connectBtn.disabled = true;
+    browseBtn.disabled  = true;
+
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [
+        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+        '49535343-8841-43f4-a8d4-ecbe34729bb3',
+        '49535343-1e4d-4bd9-ba61-d3ad0b83282f',
+        '0000ffe0-0000-1000-8000-00805f9b34fb',
+        '0000ffe1-0000-1000-8000-00805f9b34fb',
+        '0000fff0-0000-1000-8000-00805f9b34fb',
+        '0000fff1-0000-1000-8000-00805f9b34fb'
+      ]
+    });
+
+    setStatus('scanning', 'CONNECTING…');
+    log(`Selected "${device.name || '(unnamed)'}" — connecting…`, 'system');
+    await setupGatt(device);
+
+  } catch (err) { handleConnectError(err); }
+}
+
+// ── Reconnect ─────────────────────────────────────────────────
+async function reconnect() {
+  if (!device) { connect(); return; }
+  try {
+    setStatus('scanning', 'RECONNECTING…');
+    log('Attempting reconnect…', 'system');
+    await setupGatt(device);
+    log('Reconnected successfully.', 'system');
+  } catch(err) {
+    log(`Reconnect failed: ${err.message}`, 'error');
+    setStatus('error', 'DISCONNECTED');
+  }
+}
+
+// ── Disconnect handler ────────────────────────────────────────
+function onDisconnected() {
+  setConnected(false);
+  setStatus('error', 'DISCONNECTED');
+  writeChr = null; notifyChr = null;
+  log('Connection lost.', 'error');
+  btnReconn.disabled = false;
+}
+
+// ── Receive ───────────────────────────────────────────────────
+function onDataReceived(evt) {
+  const val   = evt.target.value;                     // DataView
+  const bytes = new Uint8Array(val.buffer);
+  let text;
+  try {
+    text = new TextDecoder('utf-8').decode(bytes);
+  } catch {
+    text = Array.from(bytes).map(b => b.toString(16).padStart(2,'0')).join(' ');
+  }
+  // Trim trailing null / CR / LF
+  text = text.replace(/[\r\n\0]+$/, '');
+  if (text.length > 0) log(text, 'received');
+}
+
+// ── Send ──────────────────────────────────────────────────────
+async function sendCommand() {
+  const text = cmdInput.value.trim();
+  if (!text || !connected || !writeChr) return;
+
+  log(text, 'sent');
+  cmdInput.value = '';
+  cmdInput.focus();
+
+  try {
+    const data = new TextEncoder().encode(text);
+    await writeChr.writeValue(data);
+  } catch(err) {
+    log(`Write error: ${err.message}`, 'error');
+  }
+}
+
+// ── Event listeners ───────────────────────────────────────────
+connectBtn.addEventListener('click', connect);
+browseBtn.addEventListener('click', connectAny);
+btnReconn.addEventListener('click', reconnect);
+sendBtn.addEventListener('click', sendCommand);
+document.getElementById('btn-clear').addEventListener('click', () => {
+  logEl.innerHTML = '';
+  log('Log cleared.', 'system');
+});
+cmdInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendCommand();
+});
+</script>
+</body>
+</html>
